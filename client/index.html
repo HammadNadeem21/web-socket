@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebSocket Test Client</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+    }
+
+    .status.connected .dot { background: var(--green); }
+    .status.connecting .dot { background: var(--yellow); }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+    }
+
+    .row {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.55rem 1rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    button.secondary:hover:not(:disabled) {
+      background: var(--border);
+    }
+
+    button.danger {
+      background: var(--red);
+    }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.75rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    #log {
+      height: 340px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+    }
+
+    .entry {
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    .entry .time {
+      color: var(--muted);
+      margin-right: 0.4rem;
+    }
+
+    .entry.sent .tag { color: var(--accent); }
+    .entry.received .tag { color: var(--green); }
+    .entry.system .tag { color: var(--yellow); }
+    .entry.error .tag { color: var(--red); }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>WebSocket Test Client</h1>
+      <div id="status" class="status">
+        <span class="dot"></span>
+        <span id="statusText">Disconnected</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="row">
+        <input id="urlInput" type="text" value="ws://localhost:8080" placeholder="ws://localhost:8080" />
+        <button id="connectBtn">Connect</button>
+        <button id="disconnectBtn" class="danger" disabled>Disconnect</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <form id="messageForm" class="row">
+        <input id="messageInput" type="text" placeholder="Type a message..." disabled />
+        <button id="sendBtn" type="submit" disabled>Send</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="log-header">
+        <span>Messages</span>
+        <button id="clearBtn" class="secondary" type="button">Clear</button>
+      </div>
+      <div id="log"></div>
+    </section>
+  </main>
+
+  <script>
+    const urlInput = document.getElementById("urlInput");
+    const connectBtn = document.getElementById("connectBtn");
+    const disconnectBtn = document.getElementById("disconnectBtn");
+    const messageForm = document.getElementById("messageForm");
+    const messageInput = document.getElementById("messageInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const statusEl = document.getElementById("status");
+    const statusText = document.getElementById("statusText");
+    const logEl = document.getElementById("log");
+
+    let socket = null;
+
+    function setStatus(state, label) {
+      statusEl.className = "status" + (state ? ` ${state}` : "");
+      statusText.textContent = label;
+    }
+
+    function addLog(type, tag, text) {
+      const entry = document.createElement("div");
+      entry.className = `entry ${type}`;
+
+      const time = document.createElement("span");
+      time.className = "time";
+      time.textContent = `[${new Date().toLocaleTimeString()}]`;
+
+      const tagEl = document.createElement("span");
+      tagEl.className = "tag";
+      tagEl.textContent = `${tag}: `;
+
+      const body = document.createElement("span");
+      body.textContent = text;
+
+      entry.append(time, tagEl, body);
+      logEl.appendChild(entry);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function updateControls(connected) {
+      connectBtn.disabled = connected;
+      urlInput.disabled = connected;
+      disconnectBtn.disabled = !connected;
+      messageInput.disabled = !connected;
+      sendBtn.disabled = !connected;
+    }
+
+    connectBtn.addEventListener("click", () => {
+      const url = urlInput.value.trim();
+      if (!url) return;
+
+      setStatus("connecting", "Connecting...");
+      addLog("system", "INFO", `Connecting to ${url}`);
+
+      try {
+        socket = new WebSocket(url);
+      } catch (err) {
+        setStatus("", "Disconnected");
+        addLog("error", "ERROR", err.message);
+        return;
+      }
+
+      socket.addEventListener("open", () => {
+        setStatus("connected", "Connected");
+        updateControls(true);
+        addLog("system", "OPEN", "Connection established");
+        messageInput.focus();
+      });
+
+      socket.addEventListener("message", (event) => {
+        addLog("received", "RECV", event.data);
+      });
+
+      socket.addEventListener("error", () => {
+        addLog("error", "ERROR", "WebSocket error occurred (is the server running?)");
+      });
+
+      socket.addEventListener("close", (event) => {
+        setStatus("", "Disconnected");
+        updateControls(false);
+        addLog("system", "CLOSE", `Connection closed (code: ${event.code})`);
+        socket = null;
+      });
+    });
+
+    disconnectBtn.addEventListener("click", () => {
+      if (socket) {
+        socket.close();
+      }
+    });
+
+    messageForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const message = messageInput.value;
+      if (!socket || socket.readyState !== WebSocket.OPEN || !message) return;
+
+      socket.send(message);
+      addLog("sent", "SENT", message);
+      messageInput.value = "";
+      messageInput.focus();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      logEl.innerHTML = "";
+    });
+  </script>
+</body>
+</html>
